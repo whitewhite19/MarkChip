@@ -1,0 +1,21 @@
+# 本地导出的图片（防止隐私或个人工作截图被提交）
+output/
+exports/
+*.png
+!docs/assets/*.png
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+
+# 系统与编辑器缓存
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# 本地推送备忘（不提交到 GitHub 远端）
+推送GitHub步骤.txt
