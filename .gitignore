@@ -3,6 +3,24 @@ output/
 exports/
 *.png
 !docs/assets/*.png
+!android/app/src/main/res/mipmap-*/ic_launcher*.png
+
+# 构建产物与签名密钥（严禁提交到仓库）
+desktop/winlauncher/index.html
+desktop/winlauncher/icon.ico
+desktop/winlauncher/dist/
+desktop/winlauncher/*.syso
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/index.html
+android/local.properties
+*.apk
+*.aab
+*.exe
+*.jks
+*.keystore
+*.p12
 
 # Python 缓存
 __pycache__/

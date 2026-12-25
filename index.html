@@ -2,7 +2,14 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#2563eb" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="MarkChip" />
+<meta name="mobile-web-app-capable" content="yes" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" type="image/png" href="docs/assets/icon-192.png" />
+<link rel="apple-touch-icon" href="docs/assets/icon-192.png" />
 <title>MarkChip (AI图坊) — 零依赖离线 AI 回复转高清手机长图 / 卡片</title>
 <style>
   :root {
@@ -38,7 +45,11 @@
   .app {
     display: flex;
     flex-direction: column;
+    width: 100%;
+    max-width: 100vw;
     height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
   }
 
   /* 顶部主操作栏 */
@@ -575,6 +586,105 @@
     top: 0;
     visibility: hidden;
     pointer-events: none;
+  }
+
+  /* 手机窄屏预览等比缩放容器（不改变实际导出像素尺寸） */
+  .stage-scale-box {
+    position: relative;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .stage-scale-inner {
+    transform-origin: top left;
+  }
+
+  /* 移动端专属顶部双标签与样式折叠按钮（桌面端完全隐藏） */
+  .mobile-only { display: none !important; }
+  .mobile-tabs {
+    display: none;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 6px 10px;
+    gap: 6px;
+    flex-shrink: 0;
+    width: 100%;
+  }
+  .mobile-tabs button {
+    flex: 1;
+    min-width: 0;
+    padding: 7.5px 8px;
+    font-size: 12.8px;
+    border-radius: 8px;
+    background: var(--surface-3);
+    color: #475569;
+    font-weight: 600;
+  }
+  .mobile-tabs button.active {
+    background: #eff6ff;
+    color: var(--primary);
+    box-shadow: inset 0 0 0 1px #bfdbfe;
+  }
+
+  @media (max-width: 860px) {
+    .mobile-only { display: inline-flex !important; }
+    .desktop-only { display: none !important; }
+    .topbar {
+      padding: 7px 10px;
+      gap: 6px;
+      flex-wrap: nowrap;
+      width: 100%;
+      overflow: hidden;
+    }
+    .brand { gap: 6px; min-width: 0; flex-shrink: 1; }
+    .brand-icon { width: 28px; height: 28px; font-size: 14px; border-radius: 8px; }
+    .brand-title { font-size: 14px; gap: 4px; white-space: nowrap; }
+    .brand-sub { display: none; }
+    .mode-pill { display: none; }
+    .actions { gap: 5px; flex-wrap: nowrap; flex-shrink: 0; }
+    .actions button { padding: 6.5px 9px; font-size: 12px; }
+    .mobile-tabs { display: flex; }
+    .configbar {
+      display: none;
+      padding: 10px 12px;
+      max-height: 44vh;
+      overflow-y: auto;
+      gap: 8px;
+    }
+    .configbar.mobile-open { display: flex; }
+    .config-group { width: 100%; gap: 8px; }
+    .field { flex-wrap: wrap; }
+    .advbar {
+      padding: 9px 12px;
+      max-height: 36vh;
+      overflow-y: auto;
+      gap: 10px;
+    }
+    .workspace {
+      padding: 6px 8px;
+      width: 100%;
+    }
+    .pane {
+      min-width: 0;
+      width: 100%;
+      flex: 1 1 100% !important;
+      border-radius: 10px;
+    }
+    #splitter { display: none !important; }
+    .workspace:not(.mobile-preview) #rightPane { display: none !important; }
+    .workspace.mobile-preview #leftPane { display: none !important; }
+    .pane-header { padding: 7px 10px; flex-wrap: wrap; gap: 6px; }
+    .pane-title { font-size: 12px; }
+    textarea#editor { padding: 12px; font-size: 14px; }
+    .preview-scroll { padding: 10px 8px 28px; gap: 12px; overflow-x: hidden; }
+    .card-wrapper { width: 100%; }
+    .empty-hint { padding: 24px 16px; font-size: 12.8px; }
+    #toast {
+      left: 12px;
+      right: 12px;
+      bottom: 14px;
+      max-width: none;
+      flex-wrap: wrap;
+    }
   }
 </style>
 <!-- 统一导出与预览共用的卡片样式表（导出时自动原样内联到 SVG foreignObject，保证 100% 所见即所得） -->
@@ -1289,7 +1399,7 @@
       <div class="brand-icon">M</div>
       <div>
         <div class="brand-title">
-          <span>MarkChip · AI图坊</span>
+          <span>MarkChip<span class="desktop-only"> · AI图坊</span></span>
           <span class="mode-pill portable" id="modePill">零依赖离线引擎</span>
         </div>
         <div class="brand-sub" id="statusSub">单文件 100% 离线 · IDE 风格文件芯片与公式渲染 · 一键复制发微信 / 手机防糊分页</div>
@@ -1299,11 +1409,19 @@
     <div class="actions">
       <button class="btn-emerald" id="btnCopyImg" onclick="copyCurrentImage()" title="快捷键 Ctrl+Enter">📋 一键复制图片</button>
       <button class="btn-primary" id="btnSaveImg" onclick="saveCurrentImages()" title="快捷键 Ctrl+S">💾 保存高清图</button>
-      <button class="btn-ghost" id="btnAdvToggle" onclick="toggleAdvBar()">🎨 精调排版</button>
-      <button class="btn-ghost" id="btnFocusToggle" onclick="toggleFocusMode()">👁️ 专注预览</button>
-      <button class="btn-ghost" id="btnHistory" onclick="toggleDrawer(true)">🕒 记录 (<span id="histCount">0</span>)</button>
+      <button class="btn-violet" id="btnInstallPwa" style="display:none;" onclick="installPwaApp()">📲 安装应用</button>
+      <button class="btn-ghost mobile-only" id="btnMobileConfig" onclick="toggleMobileConfig()" title="主题 / 画幅 / 格式 / 排版">⚙️ 样式</button>
+      <button class="btn-ghost desktop-only" id="btnAdvToggle" onclick="toggleAdvBar()">🎨 精调排版</button>
+      <button class="btn-ghost desktop-only" id="btnFocusToggle" onclick="toggleFocusMode()">👁️ 专注预览</button>
+      <button class="btn-ghost" id="btnHistory" onclick="toggleDrawer(true)">🕒<span class="desktop-only"> 记录 (<span id="histCount">0</span>)</span></button>
       <button class="btn-ghost" id="btnOpenDir" style="display:none;" onclick="openOutputFolder()">📁 导出目录</button>
     </div>
+  </div>
+
+  <!-- 移动端编辑 / 预览全屏切换条 -->
+  <div class="mobile-tabs" id="mobileTabs">
+    <button id="mTabEdit" class="active" onclick="setMobileTab('edit')">✏️ 编辑原文</button>
+    <button id="mTabPreview" onclick="setMobileTab('preview')">🖼️ 预览出图</button>
   </div>
 
   <!-- 剪贴板更新轻提示条 -->
@@ -1375,6 +1493,7 @@
         <input type="checkbox" id="optHardBreak" onchange="onSettingsChange()" />
         <span>单回车换行</span>
       </label>
+      <button class="btn-ghost btn-sm mobile-only" onclick="toggleAdvBar()">🎨 字号/画质微调</button>
     </div>
   </div>
 
@@ -3663,15 +3782,22 @@ function renderPreviewNow() {
 
   if (layoutCfg.paged) {
     const { pages, targetStageH } = paginateBlocks(blocks, s, layoutCfg);
+    const primaryCardBtn = isAndroidApp() ? "📤 分享此张" : "📋 复制此张";
     pages.forEach((pageHtml, idx) => {
       const wrap = document.createElement("div");
       wrap.className = "card-wrapper";
       const bar = document.createElement("div");
       bar.className = "card-mini-bar";
-      bar.innerHTML = `<span>第 ${idx + 1} / ${pages.length} 张卡片</span><div class="card-mini-actions"><button class="btn-ghost btn-sm" onclick="copySingleStage(${idx})">📋 复制此张</button><button class="btn-ghost btn-sm" onclick="saveSingleStage(${idx})">💾 保存</button></div>`;
+      bar.innerHTML = `<span>第 ${idx + 1} / ${pages.length} 张卡片</span><div class="card-mini-actions"><button class="btn-ghost btn-sm" onclick="copySingleStage(${idx})">${primaryCardBtn}</button><button class="btn-ghost btn-sm" onclick="saveSingleStage(${idx})">💾 保存</button></div>`;
       const stage = createStageElement(pageHtml, s, layoutCfg, idx, pages.length, targetStageH);
+      const scaleBox = document.createElement("div");
+      scaleBox.className = "stage-scale-box";
+      const scaleInner = document.createElement("div");
+      scaleInner.className = "stage-scale-inner";
+      scaleInner.appendChild(stage);
+      scaleBox.appendChild(scaleInner);
       wrap.appendChild(bar);
-      wrap.appendChild(stage);
+      wrap.appendChild(scaleBox);
       previewScroll.appendChild(wrap);
       fitMathBlocks(stage);
       currentStageNodes.push(stage);
@@ -3680,20 +3806,110 @@ function renderPreviewNow() {
     sizeBadge.textContent = `${pages.length} 张 · ${Math.round(layoutCfg.width * sc)}×${Math.round(targetStageH * sc)}px`;
   } else {
     const stage = createStageElement(blocks.join("\n"), s, layoutCfg, 0, 1, null);
-    previewScroll.appendChild(stage);
+    const scaleBox = document.createElement("div");
+    scaleBox.className = "stage-scale-box";
+    const scaleInner = document.createElement("div");
+    scaleInner.className = "stage-scale-inner";
+    scaleInner.appendChild(stage);
+    scaleBox.appendChild(scaleInner);
+    previewScroll.appendChild(scaleBox);
     fitMathBlocks(stage);
     currentStageNodes.push(stage);
-    const rect = stage.getBoundingClientRect();
-    const { scale: sc } = parseExportFormat();
-    const outW = Math.round(rect.width * sc);
-    const outH = Math.round(rect.height * sc);
-    const isTooTallForWechat = layoutCfg.width <= 540 && rect.height / Math.max(rect.width, 1) > 4.5;
-    if (quickSliceBtn) quickSliceBtn.style.display = isTooTallForWechat ? "inline-flex" : "none";
-    sizeBadge.textContent = `${outW}×${outH}px`;
   }
 
+  applyMobilePreviewScale();
+  updatePreviewMetrics();
   const cost = Math.max(1, Math.round(performance.now() - t0));
   renderState.textContent = `${cost}ms 实时同步`;
+}
+
+function updatePreviewMetrics() {
+  if (!currentStageNodes.length) return;
+  const s = getSettings();
+  const layoutCfg = LAYOUTS[s.layout] || LAYOUTS.mobile_long;
+  const { scale: sc } = parseExportFormat();
+  const quickSliceBtn = document.getElementById("btnQuickSlice");
+  if (layoutCfg.paged) {
+    const first = currentStageNodes[0];
+    const h = first.offsetHeight || Math.round(layoutCfg.width * (layoutCfg.ratio || 1.33));
+    sizeBadge.textContent = `${currentStageNodes.length} 张 · ${Math.round(layoutCfg.width * sc)}×${Math.round(h * sc)}px`;
+    if (quickSliceBtn) quickSliceBtn.style.display = "none";
+  } else {
+    const stage = currentStageNodes[0];
+    const baseW = stage.offsetWidth || layoutCfg.width;
+    const baseH = stage.offsetHeight || 0;
+    if (baseH > 0) {
+      sizeBadge.textContent = `${Math.round(baseW * sc)}×${Math.round(baseH * sc)}px`;
+      const isTooTallForWechat = layoutCfg.width <= 540 && baseH / Math.max(baseW, 1) > 4.5;
+      if (quickSliceBtn) quickSliceBtn.style.display = isTooTallForWechat ? "inline-flex" : "none";
+    }
+  }
+}
+
+function isAndroidApp() {
+  return Boolean(window.MarkChipAndroid && typeof window.MarkChipAndroid.saveImage === "function");
+}
+
+function isMobileViewport() {
+  return window.innerWidth <= 860;
+}
+
+function applyMobilePreviewScale() {
+  const availW = Math.min(previewScroll.clientWidth, window.innerWidth - 18) - 16;
+  if (availW <= 120) return;
+  previewScroll.querySelectorAll(".stage-scale-box").forEach(box => {
+    const inner = box.firstElementChild;
+    const stage = inner && inner.firstElementChild;
+    if (!stage) return;
+    const natW = stage.offsetWidth;
+    const natH = stage.offsetHeight;
+    if (!natW || !natH) return;
+    if (natW > availW) {
+      const ratio = Math.max(0.45, availW / natW);
+      inner.style.width = `${natW}px`;
+      inner.style.transform = `scale(${ratio.toFixed(4)})`;
+      box.style.width = `${Math.floor(natW * ratio)}px`;
+      box.style.height = `${Math.ceil(natH * ratio)}px`;
+    } else {
+      inner.style.width = "";
+      inner.style.transform = "";
+      box.style.width = "";
+      box.style.height = "";
+    }
+  });
+}
+
+function setMobileTab(tab) {
+  const ws = document.getElementById("workspace");
+  const isPv = tab === "preview";
+  ws.classList.toggle("mobile-preview", isPv);
+  const tEd = document.getElementById("mTabEdit");
+  const tPv = document.getElementById("mTabPreview");
+  if (tEd) tEd.classList.toggle("active", !isPv);
+  if (tPv) tPv.classList.toggle("active", isPv);
+  if (isPv) {
+    requestAnimationFrame(() => {
+      currentStageNodes.forEach(fitMathBlocks);
+      applyMobilePreviewScale();
+      updatePreviewMetrics();
+    });
+  }
+}
+
+function toggleMobileConfig(force) {
+  const cfg = document.querySelector(".configbar");
+  if (!cfg) return;
+  if (typeof force === "boolean") cfg.classList.toggle("mobile-open", force);
+  else cfg.classList.toggle("mobile-open");
+}
+
+async function ensurePreviewMountedForExport() {
+  if (!currentStageNodes.length) return false;
+  if (currentStageNodes[0].offsetWidth === 0 && isMobileViewport()) {
+    setMobileTab("preview");
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }
+  return currentStageNodes.length > 0 && currentStageNodes[0].offsetWidth > 0;
 }
 
 function parseExportFormat() {
@@ -3755,9 +3971,10 @@ function onSettingsChange() {
  * 8. 毫秒级高清出图引擎（SVG foreignObject -> High-DPI Canvas）
  * ============================================================ */
 async function stageToBlob(stageEl, fmt = "png", scale = 2, quality) {
-  const rect = stageEl.getBoundingClientRect();
-  const w = Math.ceil(rect.width);
-  const h = Math.ceil(rect.height);
+  // 使用 offsetWidth/offsetHeight 获取未缩放的原始排版尺寸，避免手机预览 transform 影响导出分辨率
+  const w = Math.ceil(stageEl.offsetWidth || stageEl.getBoundingClientRect().width);
+  const h = Math.ceil(stageEl.offsetHeight || stageEl.getBoundingClientRect().height);
+  if (!w || !h) throw new Error("画布未完成排版，请切换至预览后重试");
 
   // 克隆节点并序列化为严格合法的 XHTML
   const clone = stageEl.cloneNode(true);
@@ -3847,6 +4064,7 @@ function renderHistory() {
     list.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:40px 12px;font-size:12.5px;">暂无导出记录</div>';
     return;
   }
+  const histPrimaryLabel = isAndroidApp() ? "📤 分享" : "📋 复制";
   list.innerHTML = exportHistory.map((item, idx) => `
     <div class="hist-item">
       <img class="hist-thumb" src="${item.url}" onclick="window.open('${item.url}','_blank')" title="点击放大查看" />
@@ -3854,12 +4072,50 @@ function renderHistory() {
         <div class="hist-name" title="${escXml(item.name)}">${escXml(item.name)}</div>
         <div class="hist-sub">${item.dims} · ${item.sizeText} · ${item.time}</div>
         <div class="hist-btns">
-          <button class="btn-emerald btn-sm" onclick="copyHistoryItem(${idx})">📋 复制</button>
-          <button class="btn-ghost btn-sm" onclick="downloadBlob(exportHistory[${idx}].blob, exportHistory[${idx}].name)">💾 下载</button>
+          <button class="btn-emerald btn-sm" onclick="copyHistoryItem(${idx})">${histPrimaryLabel}</button>
+          <button class="btn-ghost btn-sm" onclick="saveHistoryItem(${idx})">💾 保存</button>
         </div>
       </div>
     </div>
   `).join("");
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function shareBlobNative(blob, filename) {
+  if (isAndroidApp() && typeof window.MarkChipAndroid.shareImage === "function") {
+    const base64 = await blobToBase64(blob);
+    const raw = window.MarkChipAndroid.shareImage(filename, blob.type || "image/png", base64);
+    const res = raw ? JSON.parse(raw) : { ok: true };
+    if (!res.ok) throw new Error(res.error || "分享失败");
+    return true;
+  }
+  if (navigator.share && navigator.canShare) {
+    const file = new File([blob], filename, { type: blob.type || "image/png" });
+    if (navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: filename });
+      return true;
+    }
+  }
+  return false;
+}
+
+async function saveHistoryItem(idx) {
+  const item = exportHistory[idx];
+  if (!item) return;
+  try {
+    const savedPath = await saveBlobToDiskOrDownload(item.blob, item.name);
+    showToast(`已保存：${item.name}（${item.sizeText}）`, false, savedPath, { blob: item.blob, name: item.name });
+  } catch (e) {
+    showToast("保存失败：" + e.message, true);
+  }
 }
 
 async function copyBlobToClipboard(blob) {
@@ -3890,14 +4146,16 @@ function downloadBlob(blob, filename) {
 }
 
 async function saveBlobToDiskOrDownload(blob, filename) {
+  if (isAndroidApp()) {
+    const base64 = await blobToBase64(blob);
+    const raw = window.MarkChipAndroid.saveImage(filename, blob.type || "image/png", base64);
+    const data = raw ? JSON.parse(raw) : { ok: false, error: "Android 保存接口无响应" };
+    if (!data.ok) throw new Error(data.error || "保存到相册失败");
+    return data.path || "Pictures/MarkChip/" + filename;
+  }
   if (serverAvailable) {
     try {
-      const base64 = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(",")[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-      });
+      const base64 = await blobToBase64(blob);
       const res = await fetch("/api/save-image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -3921,20 +4179,40 @@ async function saveBlobToDiskOrDownload(blob, filename) {
 }
 
 async function copySingleStage(idx) {
+  if (!(await ensurePreviewMountedForExport())) return;
   const stage = currentStageNodes[idx];
   if (!stage) return;
   const t0 = performance.now();
   try {
-    const { scale } = parseExportFormat();
+    const { fmt, ext, scale, quality } = parseExportFormat();
+    if (isAndroidApp()) {
+      const { blob, width, height } = await stageToBlob(stage, fmt, scale, quality);
+      const fname = getSafeStem() + (currentStageNodes.length > 1 ? `_${idx + 1}` : "") + "." + ext;
+      pushHistory(fname, blob, `${width}×${height}`);
+      await shareBlobNative(blob, fname);
+      showToast(`已调起系统分享（${formatFileSize(blob.size)} · ${Math.round(performance.now() - t0)}ms）`);
+      return;
+    }
     const { blob, width, height, downscaled } = await stageToBlob(stage, "png", scale);
-    await copyBlobToClipboard(blob);
     const stem = getSafeStem() + (currentStageNodes.length > 1 ? `_${idx + 1}` : "") + ".png";
-    pushHistory(stem, blob, `${width}×${height}`);
-    const pageHint = currentStageNodes.length > 1 ? `第 ${idx + 1}/${currentStageNodes.length} 张` : "高清图";
-    const scaleHint = downscaled ? "（图片超长已自动限高，建议切换「微信防糊分页」更清晰）" : "！直接 Ctrl+V 发微信/飞书";
-    showToast(`已复制${pageHint} (${formatFileSize(blob.size)} · ${Math.round(performance.now() - t0)}ms)${scaleHint}`);
+    try {
+      await copyBlobToClipboard(blob);
+      pushHistory(stem, blob, `${width}×${height}`);
+      const pageHint = currentStageNodes.length > 1 ? `第 ${idx + 1}/${currentStageNodes.length} 张` : "高清图";
+      const scaleHint = downscaled ? "（图片超长已自动限高，建议切换「微信防糊分页」更清晰）" : "！直接 Ctrl+V 发微信/飞书";
+      showToast(`已复制${pageHint} (${formatFileSize(blob.size)} · ${Math.round(performance.now() - t0)}ms)${scaleHint}`);
+    } catch (clipErr) {
+      // 手机浏览器不支持写入剪贴板图片时，自动降级调用系统分享
+      if (await shareBlobNative(blob, stem)) {
+        pushHistory(stem, blob, `${width}×${height}`);
+        showToast(`已调起系统分享（${formatFileSize(blob.size)}）`);
+      } else {
+        throw clipErr;
+      }
+    }
   } catch (err) {
-    showToast("复制失败：" + err.message, true);
+    if (err && err.name === "AbortError") return;
+    showToast((isAndroidApp() ? "分享失败：" : "复制失败：") + err.message, true);
   }
 }
 
@@ -3950,15 +4228,27 @@ async function copyCurrentImage() {
 }
 
 async function copyHistoryItem(idx) {
+  const item = exportHistory[idx];
+  if (!item) return;
   try {
-    await copyBlobToClipboard(exportHistory[idx].blob);
-    showToast("已重新复制到剪贴板！");
+    if (isAndroidApp()) {
+      await shareBlobNative(item.blob, item.name);
+      return;
+    }
+    try {
+      await copyBlobToClipboard(item.blob);
+      showToast("已重新复制到剪贴板！");
+    } catch (clipErr) {
+      if (!(await shareBlobNative(item.blob, item.name))) throw clipErr;
+    }
   } catch (e) {
-    showToast("复制失败：" + e.message, true);
+    if (e && e.name === "AbortError") return;
+    showToast((isAndroidApp() ? "分享失败：" : "复制失败：") + e.message, true);
   }
 }
 
 async function saveSingleStage(idx) {
+  if (!(await ensurePreviewMountedForExport())) return;
   const stage = currentStageNodes[idx];
   if (!stage) return;
   const { fmt, ext, scale, quality } = parseExportFormat();
@@ -3968,7 +4258,8 @@ async function saveSingleStage(idx) {
     const { blob, width, height } = await stageToBlob(stage, fmt, scale, quality);
     const savedPath = await saveBlobToDiskOrDownload(blob, fname);
     pushHistory(fname, blob, `${width}×${height}`);
-    showToast(`已保存：${fname}（${formatFileSize(blob.size)}）`, false, savedPath);
+    const prefix = isAndroidApp() ? "已存入相册：" : "已保存：";
+    showToast(`${prefix}${fname}（${formatFileSize(blob.size)}）`, false, savedPath, { blob, name: fname });
   } catch (err) {
     showToast("保存失败：" + err.message, true);
   }
@@ -3979,23 +4270,29 @@ async function saveCurrentImages() {
   const btn = document.getElementById("btnSaveImg");
   btn.disabled = true;
   const t0 = performance.now();
+  if (!(await ensurePreviewMountedForExport())) { btn.disabled = false; return; }
   const { fmt, ext, scale, quality } = parseExportFormat();
   const stem = getSafeStem();
   try {
     let lastPath = "";
+    let lastBlob = null;
+    let lastName = "";
     let totalBytes = 0;
     for (let i = 0; i < currentStageNodes.length; i++) {
       const fname = currentStageNodes.length > 1 ? `${stem}_第${i + 1}张.${ext}` : `${stem}.${ext}`;
       const { blob, width, height } = await stageToBlob(currentStageNodes[i], fmt, scale, quality);
       totalBytes += blob.size;
+      lastBlob = blob;
+      lastName = fname;
       lastPath = await saveBlobToDiskOrDownload(blob, fname);
       pushHistory(fname, blob, `${width}×${height}`);
     }
     const ms = Math.round(performance.now() - t0);
+    const doneVerb = isAndroidApp() ? "已存入相册 Pictures/MarkChip" : `已保存 ${ext.toUpperCase()}`;
     const msg = currentStageNodes.length > 1
-      ? `已生成全部 ${currentStageNodes.length} 张卡片（共 ${formatFileSize(totalBytes)} · ${ms}ms）`
-      : `已保存 ${ext.toUpperCase()}（${formatFileSize(totalBytes)} · ${ms}ms）`;
-    showToast(msg, false, lastPath);
+      ? `${isAndroidApp() ? "已存入相册" : "已生成"}全部 ${currentStageNodes.length} 张卡片（共 ${formatFileSize(totalBytes)} · ${ms}ms）`
+      : `${doneVerb}（${formatFileSize(totalBytes)} · ${ms}ms）`;
+    showToast(msg, false, lastPath, lastBlob ? { blob: lastBlob, name: lastName } : null);
   } catch (err) {
     showToast("保存失败：" + err.message, true);
   } finally {
@@ -4007,6 +4304,12 @@ async function saveCurrentImages() {
  * 9. 交互细节：剪贴板、拖拽文件、分栏拖拽、同步滚动、快捷键
  * ============================================================ */
 async function readClipboardText() {
+  if (isAndroidApp() && typeof window.MarkChipAndroid.readClipboard === "function") {
+    try {
+      const txt = window.MarkChipAndroid.readClipboard();
+      if (txt) return txt;
+    } catch (_) {}
+  }
   if (serverAvailable) {
     try {
       const res = await fetch("/api/clipboard");
@@ -4217,13 +4520,19 @@ async function openSavedFile(path) {
   await fetch("/api/open-file", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }) });
 }
 
-function showToast(msg, isError = false, filePath = "") {
+function showToast(msg, isError = false, filePath = "", shareCtx = null) {
   const toast = document.getElementById("toast");
   const btnOpen = document.getElementById("toastOpenFile");
   const btnDir = document.getElementById("toastOpenDir");
   toast.className = isError ? "show error" : "show";
   document.getElementById("toastMsg").textContent = msg;
-  if (filePath && serverAvailable) {
+  if (isAndroidApp() && shareCtx && shareCtx.blob) {
+    btnOpen.textContent = "📤 立即分享";
+    btnOpen.style.display = "inline-flex";
+    btnDir.style.display = "none";
+    btnOpen.onclick = () => shareBlobNative(shareCtx.blob, shareCtx.name).catch(e => showToast("分享失败：" + e.message, true));
+  } else if (filePath && serverAvailable) {
+    btnOpen.textContent = "打开图片";
     btnOpen.style.display = "inline-flex";
     btnDir.style.display = "inline-flex";
     btnOpen.onclick = () => openSavedFile(filePath);
@@ -4232,7 +4541,7 @@ function showToast(msg, isError = false, filePath = "") {
     btnDir.style.display = "none";
   }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.className = ""; }, filePath ? 6500 : 3200);
+  toastTimer = setTimeout(() => { toast.className = ""; }, (filePath || shareCtx) ? 6500 : 3200);
 }
 
 // 拖拽 .md / .txt 文件导入
@@ -4295,12 +4604,106 @@ window.addEventListener("keydown", e => {
 filenameInput.addEventListener("input", () => { userEditedFilename = filenameInput.value.trim().length > 0; });
 editor.addEventListener("input", onSettingsChange);
 window.addEventListener("focus", checkClipboardOnFocus);
+window.addEventListener("resize", () => requestAnimationFrame(applyMobilePreviewScale));
 
 /* ============================================================
- * 10. 双模探测与心跳保活（关闭窗口后服务端自动退出）
+ * 10. 三端适配：桌面服务探测 + Android 原生桥接 + PWA 离线安装
  * ============================================================ */
+let deferredPwaPrompt = null;
+
+window.addEventListener("beforeinstallprompt", e => {
+  if (isAndroidApp() || serverAvailable) return;
+  e.preventDefault();
+  deferredPwaPrompt = e;
+  const btn = document.getElementById("btnInstallPwa");
+  if (btn) btn.style.display = "inline-flex";
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredPwaPrompt = null;
+  const btn = document.getElementById("btnInstallPwa");
+  if (btn) btn.style.display = "none";
+  showToast("MarkChip 已安装到桌面，断网也能离线使用！");
+});
+
+async function installPwaApp() {
+  if (!deferredPwaPrompt) return;
+  deferredPwaPrompt.prompt();
+  try { await deferredPwaPrompt.userChoice; } catch (_) {}
+  deferredPwaPrompt = null;
+  const btn = document.getElementById("btnInstallPwa");
+  if (btn) btn.style.display = "none";
+}
+
+// Android App 外部文本分享导入入口（如从 DeepSeek / ChatGPT / Kimi 分享文字到 MarkChip）
+window.markchipImportText = function(text) {
+  if (typeof text !== "string" || !text.trim()) return;
+  editor.value = text;
+  userEditedFilename = false;
+  renderPreviewNow();
+  if (isMobileViewport()) setMobileTab("preview");
+  showToast("已接收分享内容，可直接存相册或转发微信");
+};
+
+// Android 物理/手势返回键友好拦截（先收起抽屉/面板，再退出）
+window.markchipHandleBack = function() {
+  const drawer = document.getElementById("historyDrawer");
+  if (drawer && drawer.classList.contains("open")) {
+    toggleDrawer(false);
+    return true;
+  }
+  const cfg = document.querySelector(".configbar");
+  if (cfg && cfg.classList.contains("mobile-open")) {
+    toggleMobileConfig(false);
+    return true;
+  }
+  const adv = document.getElementById("advBar");
+  if (adv && adv.classList.contains("open")) {
+    adv.classList.remove("open");
+    return true;
+  }
+  const ws = document.getElementById("workspace");
+  if (isMobileViewport() && ws && ws.classList.contains("mobile-preview")) {
+    setMobileTab("edit");
+    return true;
+  }
+  return false;
+};
+
+function setupPlatformUi() {
+  if (isAndroidApp()) {
+    const pill = document.getElementById("modePill");
+    if (pill) {
+      pill.textContent = "Android 离线版";
+      pill.classList.add("portable");
+    }
+    const sub = document.getElementById("statusSub");
+    if (sub) sub.textContent = "100% 本地离线 · 零联网权限 · 支持直存手机相册与一键分享微信";
+    const btnCopy = document.getElementById("btnCopyImg");
+    const btnSave = document.getElementById("btnSaveImg");
+    if (btnCopy) btnCopy.textContent = "📤 分享";
+    if (btnSave) btnSave.textContent = "💾 存相册";
+  } else if (isMobileViewport()) {
+    const btnCopy = document.getElementById("btnCopyImg");
+    const btnSave = document.getElementById("btnSaveImg");
+    if (btnCopy) btnCopy.textContent = "📋 复制/分享";
+    if (btnSave) btnSave.textContent = "💾 存图";
+  }
+  // 注册 PWA Service Worker（仅在在线 HTTPS 或 localhost 启用，不干扰 file:// 和 Android 本地资产域）
+  if (
+    "serviceWorker" in navigator &&
+    !isAndroidApp() &&
+    location.hostname !== "appassets.androidplatform.net" &&
+    (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")
+  ) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+}
+
 async function detectServerMode() {
+  if (isAndroidApp()) return;
   if (location.protocol !== "http:" && location.protocol !== "https:") return;
+  if (location.hostname === "appassets.androidplatform.net") return;
   try {
     const res = await fetch("/api/health", { cache: "no-store" });
     const d = await res.json();
@@ -4325,6 +4728,7 @@ async function detectServerMode() {
 // 初始化启动
 loadState();
 buildThemeSwatches();
+setupPlatformUi();
 renderPreviewNow();
 detectServerMode();
 </script>

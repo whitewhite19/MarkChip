@@ -1,0 +1,26 @@
+1 ICON "icon.ico"
+
+1 VERSIONINFO
+FILEVERSION     2,0,0,0
+PRODUCTVERSION  2,0,0,0
+FILEOS          0x40004
+FILETYPE        0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName",      "MarkChip Contributors"
+      VALUE "FileDescription",  "MarkChip - Offline AI Markdown to HD Mobile Long Image"
+      VALUE "FileVersion",      "2.0.0.0"
+      VALUE "InternalName",     "MarkChip"
+      VALUE "OriginalFilename", "MarkChip.exe"
+      VALUE "ProductName",      "MarkChip"
+      VALUE "ProductVersion",   "2.0.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

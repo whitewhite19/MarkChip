@@ -1,0 +1,276 @@
+name: Release MarkChip (Windows & Android)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v2.0.0)"
+        required: true
+        default: "v2.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows EXE, Installer & Portable ZIP
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $ver = $tag.TrimStart("v")
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Building MarkChip $tag (version=$ver)"
+
+      - name: Compile MarkChip.exe with embedded icon and HTML
+        shell: pwsh
+        working-directory: desktop/winlauncher
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          Copy-Item "..\..\index.html" ".\index.html" -Force
+          Copy-Item "..\icon.ico" ".\icon.ico" -Force
+          New-Item -ItemType Directory -Path ".\dist" -Force | Out-Null
+
+          # Embed Windows application icon & version info via windres if available
+          $windres = Get-Command windres -ErrorAction SilentlyContinue
+          if (-not $windres) {
+            foreach ($cand in @(
+              "C:\msys64\mingw64\bin\windres.exe",
+              "C:\msys64\ucrt64\bin\windres.exe",
+              "C:\Strawberry\c\bin\windres.exe"
+            )) {
+              if (Test-Path $cand) { $windres = $cand; break }
+            }
+          }
+          if ($windres) {
+            $wrPath = if ($windres -is [string]) { $windres } else { $windres.Source }
+            Write-Host "Using windres: $wrPath"
+            & $wrPath -i markchip.rc -o resource.syso -O coff
+          } else {
+            Write-Warning "windres not found; proceeding without .syso resource"
+          }
+
+          $env:CGO_ENABLED = "0"
+          $env:GOOS = "windows"
+          $env:GOARCH = "amd64"
+          go build -trimpath -ldflags="-H=windowsgui -s -w" -o "dist\MarkChip.exe" .
+          if ($LASTEXITCODE -ne 0) { throw "go build failed" }
+          Copy-Item "dist\MarkChip.exe" "dist\MarkChip-v$ver-win64.exe" -Force
+          Get-Item "dist\MarkChip-v$ver-win64.exe" | Format-List Name, Length
+
+      - name: Smoke-test MarkChip.exe local HTTP server
+        shell: pwsh
+        working-directory: desktop/winlauncher
+        run: |
+          $p = Start-Process -FilePath ".\dist\MarkChip.exe" -ArgumentList "--headless", "--port", "19876" -PassThru
+          try {
+            Start-Sleep -Seconds 2
+            $h = Invoke-RestMethod -Uri "http://127.0.0.1:19876/api/health" -TimeoutSec 5
+            if (-not $h.ok -or $h.app -ne "MarkChip" -or -not $h.api_save_image) {
+              throw "Unexpected health response: $($h | ConvertTo-Json -Compress)"
+            }
+            $html = (Invoke-WebRequest -Uri "http://127.0.0.1:19876/" -UseBasicParsing -TimeoutSec 5).Content
+            if (-not $html.Contains("MarkChip")) { throw "HTML response missing MarkChip" }
+            Write-Host "Smoke test PASSED: $($h | ConvertTo-Json -Compress)"
+          } finally {
+            if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          }
+
+      - name: Build Windows Setup Installer (Inno Setup)
+        shell: pwsh
+        working-directory: desktop/winlauncher
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source } else { throw "Inno Setup ISCC.exe not found" }
+          }
+          & $iscc "/DAppVersion=$ver" "installer.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC build failed" }
+          Get-Item "dist\MarkChip-v$ver-win64-Setup.exe" | Format-List Name, Length
+
+      - name: Package Cross-Platform Portable ZIP
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $stage = Join-Path $env:RUNNER_TEMP "markchip-portable"
+          New-Item -ItemType Directory -Path "$stage\desktop", "$stage\docs\assets" -Force | Out-Null
+          Copy-Item "index.html", "manifest.webmanifest", "sw.js", "LICENSE", "README.md", "README_EN.md" "$stage\" -Force
+          Copy-Item "docs\assets\icon-192.png", "docs\assets\icon-512.png" "$stage\docs\assets\" -Force
+          Copy-Item "desktop\server.py", "desktop\icon.ico", "desktop\start_desktop.vbs", "desktop\start_portable.vbs", "desktop\start_desktop.bat" "$stage\desktop\" -Force
+          $zipPath = "desktop\winlauncher\dist\MarkChip-v$ver-Portable.zip"
+          Compress-Archive -Path "$stage\*" -DestinationPath $zipPath -Force
+          Get-Item $zipPath | Format-List Name, Length
+
+      - name: Upload Windows & Portable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-assets
+          path: |
+            desktop/winlauncher/dist/MarkChip-v*-win64.exe
+            desktop/winlauncher/dist/MarkChip-v*-win64-Setup.exe
+            desktop/winlauncher/dist/MarkChip-v*-Portable.zip
+
+  build-android:
+    name: Build Offline Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          VER="${TAG#v}"
+          IFS='.' read -r MAJ MIN PAT <<< "${VER%%-*}"
+          VCODE=$(( ${MAJ:-2} * 10000 + ${MIN:-0} * 100 + ${PAT:-0} ))
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "vcode=$VCODE" >> "$GITHUB_OUTPUT"
+
+      - name: Sync root index.html into Android assets
+        shell: bash
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp index.html android/app/src/main/assets/index.html
+
+      - name: Prepare Android release keystore
+        id: sign
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KS_FILE="$RUNNER_TEMP/markchip-release.p12"
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$KS_FILE"
+            echo "ks_path=$KS_FILE" >> "$GITHUB_OUTPUT"
+            echo "ks_alias=${KEY_ALIAS:-markchip}" >> "$GITHUB_OUTPUT"
+            echo "Using repository signing keystore."
+          else
+            # Fallback for forks without configured secrets
+            FALLBACK_PASS="markchip_release_fallback"
+            keytool -genkeypair -v -storetype PKCS12 \
+              -keystore "$KS_FILE" -storepass "$FALLBACK_PASS" \
+              -alias markchip -keypass "$FALLBACK_PASS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=MarkChip, O=MarkChip Contributors, C=US"
+            echo "ks_path=$KS_FILE" >> "$GITHUB_OUTPUT"
+            echo "ks_alias=markchip" >> "$GITHUB_OUTPUT"
+            echo "ks_fallback_pass=$FALLBACK_PASS" >> "$GITHUB_OUTPUT"
+            echo "Generated ephemeral signing keystore."
+          fi
+
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          MARKCHIP_VERSION_NAME: ${{ steps.ver.outputs.version }}
+          MARKCHIP_VERSION_CODE: ${{ steps.ver.outputs.vcode }}
+          ANDROID_KEYSTORE_PATH: ${{ steps.sign.outputs.ks_path }}
+          ANDROID_KEY_ALIAS: ${{ steps.sign.outputs.ks_alias }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD || steps.sign.outputs.ks_fallback_pass }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_STORE_PASSWORD || steps.sign.outputs.ks_fallback_pass }}
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK signature & stage output
+        shell: bash
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          APK_IN="android/app/build/outputs/apk/release/app-release.apk"
+          mkdir -p dist
+          APK_OUT="dist/MarkChip-v${VER}-android.apk"
+          cp "$APK_IN" "$APK_OUT"
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --verbose "$APK_OUT"
+          ls -lh "$APK_OUT"
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-assets
+          path: dist/MarkChip-v*-android.apk
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS and publish Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          VER="${TAG#v}"
+          cd release-artifacts
+          sha256sum MarkChip-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          cat > /tmp/release_notes.md <<EOF
+          ## MarkChip ${TAG} — 全平台离线版正式发布
+
+          **在线免安装体验 / PWA 一键安装**：https://whitewhite19.github.io/MarkChip/
+
+          ### 下载说明（按平台选择）
+
+          | 平台 | 文件 | 说明 |
+          | :--- | :--- | :--- |
+          | **Windows 安装版（推荐）** | \`MarkChip-v${VER}-win64-Setup.exe\` | 标准安装向导，免管理员权限、自动建桌面快捷方式与卸载入口，免 Python |
+          | **Windows 绿色单文件** | \`MarkChip-v${VER}-win64.exe\` | 零依赖单文件免安装，双击秒开独立窗口，自动直存 \`output/\` 目录与剪贴板感应 |
+          | **Android 手机离线 App** | \`MarkChip-v${VER}-android.apk\` | 100% 本地离线（**零联网权限**），支持一键保存到相册 \`Pictures/MarkChip\`、一键分享到微信/飞书，并支持从 DeepSeek / ChatGPT / Kimi 直接把文字「分享到 MarkChip」 |
+          | **跨平台单文件便携包** | \`MarkChip-v${VER}-Portable.zip\` | 含核心单文件 \`index.html\` 与桌面脚本，Windows / macOS / Linux 通用 |
+
+          > **Windows 首次运行提示**：个人开源项目未购买商业代码签名证书，Windows Defender SmartScreen 首次拦截时点击「更多信息 → 仍要运行」即可。所有二进制均由本仓库公开的 [GitHub Actions 流水线](.github/workflows/release.yml) 云端透明编译，可在 \`SHA256SUMS.txt\` 中核验哈希。
+
+          ### 核心特性
+          - **零依赖离线渲染**：原生 Mermaid 流程图/时序图/状态机/饼图、纯 JS LaTeX→MathML 矢量公式、ASCII 框图/目录树保护、Diff 变更对比、IDE 文件芯片与 AI 工具日志过滤；
+          - **手机长图 & 文字专项压缩**：新增 \`WebP 2x (高清压缩)\` 与 \`WebP 1.5x (极小体积)\` 预设（较 PNG 最高省 84% 体积）、高级栏 35%–92% 压缩画质微调，以及手机端编辑/预览全屏自适应双标签界面。
+          EOF
+
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" MarkChip-* SHA256SUMS.txt --clobber --repo "${{ github.repository }}"
+            gh release edit "$TAG" --notes-file /tmp/release_notes.md --repo "${{ github.repository }}"
+          else
+            gh release create "$TAG" MarkChip-* SHA256SUMS.txt \
+              --repo "${{ github.repository }}" \
+              --title "MarkChip ${TAG} (Windows / Android / Portable)" \
+              --notes-file /tmp/release_notes.md
+          fi

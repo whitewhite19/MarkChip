@@ -6,11 +6,12 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-在线体验-f59e0b.svg)](https://whitewhite19.github.io/MarkChip/)
+[![Release](https://img.shields.io/github/v/release/whitewhite19/MarkChip?label=Download%20%2F%20APK%20%2F%20EXE&color=2563eb)](https://github.com/whitewhite19/MarkChip/releases/latest)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20(Single%20HTML)-10b981.svg)](index.html)
 [![Offline First](https://img.shields.io/badge/Privacy-100%25%20Offline-6366f1.svg)](#)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Web-slate.svg)](#快速开始)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Android%20%7C%20macOS%20%7C%20Web%20PWA-slate.svg)](#快速开始)
 
-[🌐 在线直接体验 (GitHub Pages)](https://whitewhite19.github.io/MarkChip/) · [中文文档](README.md) · [English](README_EN.md)
+[🌐 在线体验 / PWA 安装](https://whitewhite19.github.io/MarkChip/) · [⬇️ 下载 Windows EXE / Android APK](https://github.com/whitewhite19/MarkChip/releases/latest) · [中文文档](README.md) · [English](README_EN.md)
 
 </div>
 
@@ -79,24 +80,31 @@
 
 ---
 
-### 快速开始
+### 快速开始（全平台支持）
 
-#### 方式一：单文件零依赖使用（推荐，Windows / macOS / Linux 通用）
+#### 方式一：直接下载安装包 / 手机 App（最省事，免装 Python）
 
-1. 下载本仓库（或只下载根目录的 [`index.html`](index.html)）；
-2. 用 **Edge / Chrome** 双击打开 `index.html` 即可直接使用（Windows 用户也可双击 [`desktop/start_portable.vbs`](desktop/start_portable.vbs) 以独立无地址栏桌面窗口打开）。
+前往右侧 [**Releases 最新版本**](https://github.com/whitewhite19/MarkChip/releases/latest) 按设备下载：
+- **Windows 安装版**：`MarkChip-v*-win64-Setup.exe`（免管理员权限，自动创建桌面快捷方式与卸载入口）
+- **Windows 绿色单文件**：`MarkChip-v*-win64.exe`（免安装、免 Python，双击秒开独立窗口，自动直存 `output/` 目录与剪贴板感应）
+- **Android 手机离线 App**：`MarkChip-v*-android.apk`（**零联网权限** 100% 本地离线，支持一键存相册 `Pictures/MarkChip`、一键分享到微信/飞书，并支持在 DeepSeek / ChatGPT / Kimi 中把文字直接「分享到 MarkChip」出图）
+- **跨平台便携包**：`MarkChip-v*-Portable.zip`（含单文件 `index.html` 与桌面脚本）
 
-> 💡 如果你 Fork 了本仓库，直接在 GitHub 仓库的 **Settings → Pages** 中将 Branch 设为 `main` / `/ (root)`，即可零成本拥有自己的在线网页版。
+#### 方式二：在线网页版 / PWA 一键安装（Windows / macOS / iOS / Android 通用）
 
-#### 方式二：桌面极速版（可选，需 Python 3，零第三方库依赖）
+直接打开 [https://whitewhite19.github.io/MarkChip/](https://whitewhite19.github.io/MarkChip/)：
+- 手机端自动切换为**编辑 / 预览全屏双标签界面**；
+- 在 Chrome / Edge 中点击顶部 **「📲 安装应用」**（或 iOS Safari「添加到主屏幕」），即可离线装到桌面使用。
 
-如果你希望**一键直存到本地 `output/` 目录、切回窗口自动感应新复制的剪贴板内容**，可以运行内置的纯标准库桌面服务：
+#### 方式三：源码单文件 / Python 桌面伴侣（macOS / Linux / 内网环境）
 
-- **Windows**：直接双击 [`desktop/start_desktop.vbs`](desktop/start_desktop.vbs)（无黑框独立窗口运行，关窗后后台服务自动退出，不留僵尸进程）。
-- **macOS / Linux / 命令行**：
-  ```bash
-  python3 desktop/server.py
-  ```
+1. 只下载根目录的 [`index.html`](index.html)，用 **Edge / Chrome** 双击即可 100% 离线运行；
+2. 如需本地直存 `output/` 与剪贴板变动感应，可运行内置纯标准库桌面服务（零 `pip` 依赖）：
+   - **Windows**：双击 [`desktop/start_desktop.vbs`](desktop/start_desktop.vbs)（免 Python 独立窗口也可用 [`desktop/start_portable.vbs`](desktop/start_portable.vbs)）
+   - **macOS / Linux**：
+     ```bash
+     python3 desktop/server.py
+     ```
 
 ---
 
@@ -114,14 +122,19 @@
 
 ```text
 MarkChip/
-├── index.html                  # 单文件核心应用（纯原生 HTML/CSS/JS，100% 离线，也是 GitHub Pages 入口）
+├── index.html                  # 单文件核心应用（纯原生 HTML/CSS/JS，100% 离线，移动端自适应，也是 GitHub Pages 入口）
+├── manifest.webmanifest        # PWA 离线安装清单
+├── sw.js                       # PWA 离线缓存 Service Worker
 ├── desktop/
-│   ├── server.py               # 可选本地桌面服务（纯 Python 标准库，零 pip 依赖，关窗自动退出）
+│   ├── winlauncher/            # Windows 零依赖 Go 原生启动器与 Inno Setup 安装包脚本
+│   ├── server.py               # 可选跨平台桌面服务（纯 Python 标准库，零 pip 依赖）
 │   ├── start_desktop.vbs       # Windows 桌面版启动器（无黑框）
 │   ├── start_portable.vbs      # Windows 免 Python 独立窗口启动器
 │   ├── start_desktop.bat       # Windows 命令行调试启动脚本
 │   └── icon.ico                # 应用图标
-├── docs/assets/                # README 宣传预览图
+├── android/                    # Android 离线原生 App 源码（零联网权限，Kotlin + WebViewAssetLoader）
+├── .github/workflows/          # GitHub Actions 自动化编译发布流水线（Windows EXE/Setup + Android APK）
+├── docs/assets/                # README 宣传预览图与 PWA 图标
 ├── LICENSE                     # MIT 开源协议
 └── README.md / README_EN.md    # 中英双语说明文档
 ```

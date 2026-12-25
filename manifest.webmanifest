@@ -1,0 +1,26 @@
+{
+  "name": "MarkChip · AI图坊",
+  "short_name": "MarkChip",
+  "description": "零依赖离线 AI 回复转高清手机长图 / 卡片生成器，支持 Mermaid 流程图、LaTeX 公式与 IDE 文件芯片",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eef2f6",
+  "theme_color": "#2563eb",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "docs/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "docs/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

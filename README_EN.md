@@ -6,11 +6,12 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Try%20Online-f59e0b.svg)](https://whitewhite19.github.io/MarkChip/)
+[![Release](https://img.shields.io/github/v/release/whitewhite19/MarkChip?label=Download%20EXE%20%2F%20APK&color=2563eb)](https://github.com/whitewhite19/MarkChip/releases/latest)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20(Single%20HTML)-10b981.svg)](index.html)
 [![Offline First](https://img.shields.io/badge/Privacy-100%25%20Offline-6366f1.svg)](#)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Web-slate.svg)](#quick-start)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Android%20%7C%20macOS%20%7C%20Web%20PWA-slate.svg)](#quick-start)
 
-[🌐 Try Online (GitHub Pages)](https://whitewhite19.github.io/MarkChip/) · [中文文档](README.md) · [English](README_EN.md)
+[🌐 Try Online / Install PWA](https://whitewhite19.github.io/MarkChip/) · [⬇️ Download Windows EXE / Android APK](https://github.com/whitewhite19/MarkChip/releases/latest) · [中文文档](README.md) · [English](README_EN.md)
 
 </div>
 
@@ -76,15 +77,21 @@ Sharing long technical answers from **ChatGPT, Claude, DeepSeek, Gemini, or Curs
 
 ---
 
-### Quick Start
+### Quick Start (Windows / Android / Web PWA / Portable)
 
-#### Option 1: Portable Single File (Zero Setup)
-Download [`index.html`](index.html) and open it directly in **Chrome / Edge**.
-*(You can also enable **GitHub Pages** on the `main` branch root to host it online for free.)*
+#### Option 1: Prebuilt Installers & Mobile App (GitHub Releases)
+Download from [**Latest Releases**](https://github.com/whitewhite19/MarkChip/releases/latest):
+- **Windows Installer**: `MarkChip-v*-win64-Setup.exe` (no admin rights required, desktop shortcut & uninstaller included)
+- **Windows Portable Single-EXE**: `MarkChip-v*-win64.exe` (zero Python needed, instant startup, direct save to `output/` & clipboard watcher)
+- **Android Offline App**: `MarkChip-v*-android.apk` (**zero `INTERNET` permission**, saves directly to Gallery `Pictures/MarkChip`, 1-tap system Share Sheet, and receives shared text from ChatGPT / DeepSeek / browsers)
+- **Cross-Platform Portable ZIP**: `MarkChip-v*-Portable.zip`
 
-#### Option 2: Optional Desktop Companion (Python 3 Stdlib Only)
-For direct saving to `output/` and automatic clipboard-change detection when refocusing the window:
-- **Windows**: Double-click [`desktop/start_desktop.vbs`](desktop/start_desktop.vbs) (auto-exits cleanly when the window closes).
+#### Option 2: Online Web App & Offline PWA Install
+Open [https://whitewhite19.github.io/MarkChip/](https://whitewhite19.github.io/MarkChip/) on desktop or mobile and tap **"Install App"** (or "Add to Home Screen" on iOS Safari) for offline standalone usage.
+
+#### Option 3: Single HTML File / Optional Python Companion
+Download [`index.html`](index.html) and open directly in **Chrome / Edge**, or run the zero-dependency Python 3 companion:
+- **Windows**: Double-click [`desktop/start_desktop.vbs`](desktop/start_desktop.vbs)
 - **macOS / Linux**:
   ```bash
   python3 desktop/server.py
