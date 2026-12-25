@@ -1339,11 +1339,12 @@
 
       <label class="field">
         <span>格式</span>
-        <select id="formatSelect" onchange="onSettingsChange()">
-          <option value="png|2">PNG 2x (高清)</option>
-          <option value="png|3">PNG 3x (超清)</option>
-          <option value="jpeg|2">JPG 2x (省体积)</option>
-          <option value="webp|2">WebP 2x (轻量)</option>
+        <select id="formatSelect" onchange="onFormatChange()">
+          <option value="png|2">PNG 2x (无损高清)</option>
+          <option value="png|3">PNG 3x (超清印刷)</option>
+          <option value="webp|2|0.72">WebP 2x (高清压缩)</option>
+          <option value="webp|1.5|0.62">WebP 1.5x (极小体积)</option>
+          <option value="jpeg|2|0.82">JPG 2x (兼容省体积)</option>
         </select>
       </label>
 
@@ -1393,6 +1394,11 @@
       <span>留白</span>
       <input type="range" id="optPadding" min="14" max="38" step="2" value="24" oninput="onSettingsChange()" />
       <span id="valPadding">24px</span>
+    </div>
+    <div class="range-wrap" id="qualityWrap" title="仅对 WebP / JPG 有损格式生效；文字长图建议 60%–75%，越低体积越小">
+      <span>压缩画质</span>
+      <input type="range" id="optLossyQuality" min="35" max="92" step="1" value="72" oninput="onQualityInput()" />
+      <span id="valLossyQuality">无损</span>
     </div>
     <label class="check-label">
       <input type="checkbox" id="optWinDots" checked onchange="onSettingsChange()" />
@@ -3366,6 +3372,7 @@ function getSettings() {
     theme: activeTheme,
     layout: document.getElementById("layoutSelect").value,
     format: document.getElementById("formatSelect").value,
+    lossyQuality: parseInt(document.getElementById("optLossyQuality").value, 10) || 72,
     stripToolLogs: document.getElementById("optStripLogs").checked,
     smartBadges: document.getElementById("optSmartBadges").checked,
     smartClean: document.getElementById("optSmartClean").checked,
@@ -3395,7 +3402,16 @@ function loadState() {
     const d = JSON.parse(raw);
     if (d.theme && THEMES[d.theme]) activeTheme = d.theme;
     if (d.layout && LAYOUTS[d.layout]) document.getElementById("layoutSelect").value = d.layout;
-    if (d.format) document.getElementById("formatSelect").value = d.format;
+    if (d.format) {
+      const legacyMap = { "webp|2": "webp|2|0.72", "jpeg|2": "jpeg|2|0.82" };
+      const mapped = legacyMap[d.format] || d.format;
+      const fmtSel = document.getElementById("formatSelect");
+      if ([...fmtSel.options].some(o => o.value === mapped)) fmtSel.value = mapped;
+    }
+    if (d.lossyQuality) {
+      const qVal = Math.min(92, Math.max(35, parseInt(d.lossyQuality, 10) || 72));
+      document.getElementById("optLossyQuality").value = String(qVal);
+    }
     if (typeof d.stripToolLogs === "boolean") document.getElementById("optStripLogs").checked = d.stripToolLogs;
     if (typeof d.smartBadges === "boolean") document.getElementById("optSmartBadges").checked = d.smartBadges;
     if (typeof d.smartClean === "boolean") document.getElementById("optSmartClean").checked = d.smartClean;
@@ -3620,6 +3636,7 @@ function renderPreviewNow() {
   document.getElementById("valFontSize").textContent = document.getElementById("optFontSize").value + "px";
   document.getElementById("valLineHeight").textContent = document.getElementById("optLineHeight").value;
   document.getElementById("valPadding").textContent = document.getElementById("optPadding").value + "px";
+  syncQualityControl();
 
   const quickSliceBtn = document.getElementById("btnQuickSlice");
   if (quickSliceBtn) quickSliceBtn.style.display = "none";
@@ -3659,17 +3676,15 @@ function renderPreviewNow() {
       fitMathBlocks(stage);
       currentStageNodes.push(stage);
     });
-    const [, scaleStr] = s.format.split("|");
-    const sc = Number(scaleStr) || 2;
-    sizeBadge.textContent = `${pages.length} 张 · ${layoutCfg.width * sc}×${targetStageH * sc}px`;
+    const { scale: sc } = parseExportFormat();
+    sizeBadge.textContent = `${pages.length} 张 · ${Math.round(layoutCfg.width * sc)}×${Math.round(targetStageH * sc)}px`;
   } else {
     const stage = createStageElement(blocks.join("\n"), s, layoutCfg, 0, 1, null);
     previewScroll.appendChild(stage);
     fitMathBlocks(stage);
     currentStageNodes.push(stage);
     const rect = stage.getBoundingClientRect();
-    const [, scaleStr] = s.format.split("|");
-    const sc = Number(scaleStr) || 2;
+    const { scale: sc } = parseExportFormat();
     const outW = Math.round(rect.width * sc);
     const outH = Math.round(rect.height * sc);
     const isTooTallForWechat = layoutCfg.width <= 540 && rect.height / Math.max(rect.width, 1) > 4.5;
@@ -3681,8 +3696,56 @@ function renderPreviewNow() {
   renderState.textContent = `${cost}ms 实时同步`;
 }
 
+function parseExportFormat() {
+  const parts = (document.getElementById("formatSelect").value || "png|2").split("|");
+  const fmt = parts[0] || "png";
+  const ext = fmt === "jpeg" ? "jpg" : fmt;
+  const scale = Number(parts[1]) || 2;
+  const defaultQ = parts[2] ? Number(parts[2]) : (fmt === "webp" ? 0.72 : fmt === "jpeg" ? 0.82 : undefined);
+  const qInput = document.getElementById("optLossyQuality");
+  const quality = fmt === "png"
+    ? undefined
+    : Math.min(0.95, Math.max(0.30, (qInput ? Number(qInput.value) / 100 : defaultQ) || defaultQ));
+  return { fmt, ext, scale, quality, defaultQ };
+}
+
+function syncQualityControl() {
+  const { fmt } = parseExportFormat();
+  const qInput = document.getElementById("optLossyQuality");
+  const qVal = document.getElementById("valLossyQuality");
+  const qWrap = document.getElementById("qualityWrap");
+  if (!qInput || !qVal) return;
+  const isLossless = fmt === "png";
+  qInput.disabled = isLossless;
+  if (qWrap) qWrap.style.opacity = isLossless ? "0.52" : "1";
+  qVal.textContent = isLossless ? "无损" : `${qInput.value}%`;
+}
+
+function onFormatChange() {
+  const parts = (document.getElementById("formatSelect").value || "png|2").split("|");
+  if (parts[2]) {
+    const qInput = document.getElementById("optLossyQuality");
+    if (qInput) qInput.value = String(Math.round(Number(parts[2]) * 100));
+  }
+  syncQualityControl();
+  onSettingsChange();
+}
+
+function onQualityInput() {
+  syncQualityControl();
+  saveState();
+}
+
+function formatFileSize(bytes) {
+  if (!bytes || bytes < 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1048576).toFixed(2)} MB`;
+}
+
 let renderRaf = null;
 function onSettingsChange() {
+  syncQualityControl();
   saveState();
   if (renderRaf) cancelAnimationFrame(renderRaf);
   renderRaf = requestAnimationFrame(renderPreviewNow);
@@ -3691,7 +3754,7 @@ function onSettingsChange() {
 /* ============================================================
  * 8. 毫秒级高清出图引擎（SVG foreignObject -> High-DPI Canvas）
  * ============================================================ */
-async function stageToBlob(stageEl, fmt = "png", scale = 2) {
+async function stageToBlob(stageEl, fmt = "png", scale = 2, quality) {
   const rect = stageEl.getBoundingClientRect();
   const w = Math.ceil(rect.width);
   const h = Math.ceil(rect.height);
@@ -3744,16 +3807,20 @@ async function stageToBlob(stageEl, fmt = "png", scale = 2) {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   if (fmt === "jpeg") {
-    ctx.fillStyle = "#ffffff";
+    const bg = getComputedStyle(stageEl).backgroundColor;
+    ctx.fillStyle = (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") ? bg : "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
   ctx.scale(safeScale, safeScale);
   ctx.drawImage(img, 0, 0, w, h);
 
   const mime = fmt === "jpeg" ? "image/jpeg" : fmt === "webp" ? "image/webp" : "image/png";
-  const quality = fmt === "png" ? undefined : 0.94;
+  // 文字长图对 WebP/JPG 无需接近无损的 0.94：默认 WebP 0.72 / JPG 0.82（保持灰度抗锯齿通道更省体积更锐利）
+  const effectiveQuality = fmt === "png"
+    ? undefined
+    : (typeof quality === "number" && !Number.isNaN(quality) ? quality : (fmt === "webp" ? 0.72 : 0.82));
   const blob = await new Promise((resolve, reject) => {
-    canvas.toBlob(b => (b ? resolve(b) : reject(new Error("Canvas 导出失败"))), mime, quality);
+    canvas.toBlob(b => (b ? resolve(b) : reject(new Error("Canvas 导出失败"))), mime, effectiveQuality);
   });
   return { blob, width: canvas.width, height: canvas.height, mime, downscaled: safeScale < scale - 0.05 };
 }
@@ -3765,7 +3832,7 @@ function getSafeStem() {
 
 function pushHistory(name, blob, dims) {
   const url = URL.createObjectURL(blob);
-  exportHistory.unshift({ name, blob, url, dims, time: new Date().toLocaleTimeString() });
+  exportHistory.unshift({ name, blob, url, dims, sizeText: formatFileSize(blob.size), time: new Date().toLocaleTimeString() });
   if (exportHistory.length > 20) {
     const old = exportHistory.pop();
     URL.revokeObjectURL(old.url);
@@ -3785,7 +3852,7 @@ function renderHistory() {
       <img class="hist-thumb" src="${item.url}" onclick="window.open('${item.url}','_blank')" title="点击放大查看" />
       <div class="hist-meta">
         <div class="hist-name" title="${escXml(item.name)}">${escXml(item.name)}</div>
-        <div class="hist-sub">${item.dims} · ${item.time}</div>
+        <div class="hist-sub">${item.dims} · ${item.sizeText} · ${item.time}</div>
         <div class="hist-btns">
           <button class="btn-emerald btn-sm" onclick="copyHistoryItem(${idx})">📋 复制</button>
           <button class="btn-ghost btn-sm" onclick="downloadBlob(exportHistory[${idx}].blob, exportHistory[${idx}].name)">💾 下载</button>
@@ -3858,14 +3925,14 @@ async function copySingleStage(idx) {
   if (!stage) return;
   const t0 = performance.now();
   try {
-    const [, scaleStr] = document.getElementById("formatSelect").value.split("|");
-    const { blob, width, height, downscaled } = await stageToBlob(stage, "png", Number(scaleStr) || 2);
+    const { scale } = parseExportFormat();
+    const { blob, width, height, downscaled } = await stageToBlob(stage, "png", scale);
     await copyBlobToClipboard(blob);
     const stem = getSafeStem() + (currentStageNodes.length > 1 ? `_${idx + 1}` : "") + ".png";
     pushHistory(stem, blob, `${width}×${height}`);
     const pageHint = currentStageNodes.length > 1 ? `第 ${idx + 1}/${currentStageNodes.length} 张` : "高清图";
     const scaleHint = downscaled ? "（图片超长已自动限高，建议切换「微信防糊分页」更清晰）" : "！直接 Ctrl+V 发微信/飞书";
-    showToast(`已复制${pageHint} (${Math.round(performance.now() - t0)}ms)${scaleHint}`);
+    showToast(`已复制${pageHint} (${formatFileSize(blob.size)} · ${Math.round(performance.now() - t0)}ms)${scaleHint}`);
   } catch (err) {
     showToast("复制失败：" + err.message, true);
   }
@@ -3894,15 +3961,14 @@ async function copyHistoryItem(idx) {
 async function saveSingleStage(idx) {
   const stage = currentStageNodes[idx];
   if (!stage) return;
-  const [fmt, scaleStr] = document.getElementById("formatSelect").value.split("|");
-  const ext = fmt === "jpeg" ? "jpg" : fmt;
+  const { fmt, ext, scale, quality } = parseExportFormat();
   const stem = getSafeStem();
   const fname = currentStageNodes.length > 1 ? `${stem}_第${idx + 1}张.${ext}` : `${stem}.${ext}`;
   try {
-    const { blob, width, height } = await stageToBlob(stage, fmt, Number(scaleStr) || 2);
+    const { blob, width, height } = await stageToBlob(stage, fmt, scale, quality);
     const savedPath = await saveBlobToDiskOrDownload(blob, fname);
     pushHistory(fname, blob, `${width}×${height}`);
-    showToast(`已保存：${fname}`, false, savedPath);
+    showToast(`已保存：${fname}（${formatFileSize(blob.size)}）`, false, savedPath);
   } catch (err) {
     showToast("保存失败：" + err.message, true);
   }
@@ -3913,22 +3979,22 @@ async function saveCurrentImages() {
   const btn = document.getElementById("btnSaveImg");
   btn.disabled = true;
   const t0 = performance.now();
-  const [fmt, scaleStr] = document.getElementById("formatSelect").value.split("|");
-  const ext = fmt === "jpeg" ? "jpg" : fmt;
-  const scale = Number(scaleStr) || 2;
+  const { fmt, ext, scale, quality } = parseExportFormat();
   const stem = getSafeStem();
   try {
     let lastPath = "";
+    let totalBytes = 0;
     for (let i = 0; i < currentStageNodes.length; i++) {
       const fname = currentStageNodes.length > 1 ? `${stem}_第${i + 1}张.${ext}` : `${stem}.${ext}`;
-      const { blob, width, height } = await stageToBlob(currentStageNodes[i], fmt, scale);
+      const { blob, width, height } = await stageToBlob(currentStageNodes[i], fmt, scale, quality);
+      totalBytes += blob.size;
       lastPath = await saveBlobToDiskOrDownload(blob, fname);
       pushHistory(fname, blob, `${width}×${height}`);
     }
     const ms = Math.round(performance.now() - t0);
     const msg = currentStageNodes.length > 1
-      ? `已生成全部 ${currentStageNodes.length} 张卡片 (${ms}ms)`
-      : `已保存高清图 (${ms}ms)`;
+      ? `已生成全部 ${currentStageNodes.length} 张卡片（共 ${formatFileSize(totalBytes)} · ${ms}ms）`
+      : `已保存 ${ext.toUpperCase()}（${formatFileSize(totalBytes)} · ${ms}ms）`;
     showToast(msg, false, lastPath);
   } catch (err) {
     showToast("保存失败：" + err.message, true);

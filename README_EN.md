@@ -93,7 +93,7 @@ For direct saving to `output/` and automatic clipboard-change detection when ref
 ### Keyboard Shortcuts
 
 - `Ctrl + Enter` (`Cmd + Enter`): Copy HD PNG image directly to clipboard
-- `Ctrl + S` (`Cmd + S`): Export PNG (`2x` / `3x`), JPEG, or WebP
+- `Ctrl + S` (`Cmd + S`): Export lossless PNG (`2x` / `3x`), text-optimized WebP (`2x` HD compressed / `1.5x` ultra-light), or JPEG with adjustable lossy quality slider
 - Drag & drop `.md` / `.txt` files onto the editor to load instantly
 
 ---
